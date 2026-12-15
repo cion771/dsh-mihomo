@@ -20,11 +20,11 @@
 
 ## 兼容的 DSH 运行时
 
-`peerDependencies` 声明 `@deepseek-ai/dsh-llm` 为 `^0.2.1-alpha.1`（即 `>=0.2.1-alpha.1 <0.3.0`），因此 **0.2.1-alpha.1、0.2.1-alpha.2 及后续 0.2.x** 都能加载。
+`engines.dsh` 声明支持的运行时为 `^0.3.0-rc.2`（即 `>=0.3.0-rc.2 <0.4.0`），并已在本机 **DSH 0.3.0-rc.2** 的独立实例中实测加载；`peerDependencies` 的 `@deepseek-ai/dsh-llm` 同步对齐为 `^0.3.0-rc.2`，让 npm 解析到同一代运行时。0.2.x 不在本版本的验证与声明范围内。
 
-这里不能写成精确版本。DSH 启动时会用 `evaluatePluginCompatibility` 逐个校验插件 manifest 里 `@deepseek-ai/dsh` / `@deepseek-ai/dsh-*` 的 peer 是否 `semver.satisfies(runtimeVersion, range, {includePrerelease:true})`；**不满足就整个 bundle 被静默跳过**——没有报错界面，只表现为插件功能整体消失。v1.3.1 曾把 peer 钉死为 `0.2.1-alpha.1`，升级到 alpha.2 后插件即不再加载（设置页没有该分节，`dsh_proxy` 工具也不存在）。v1.3.2 起改为区间，并用 `test/manifest.test.js` 锁定该回归：该测试要求 peer 区间接受 0.2.1 预发布线与 0.2.x 补丁、拒绝 0.3.0。
+这里不能写成精确版本，也不能把版本留在旧的 0.2 线。DSH 0.3 启动时会优先按 `engines.dsh` 判断兼容性（没有该字段时才回退检查 `@deepseek-ai/dsh` / `@deepseek-ai/dsh-*` 的 peer），用 `semver.satisfies(runtimeVersion, range, {includePrerelease:true})` 比较；**不满足就跳过整个 bundle**，表现为设置页没有该分节、`dsh_proxy` 工具也不存在。`test/manifest.test.js` 锁定这次回归：声明必须接受 `0.3.0-rc.2` 及后续 0.3 版本，排除未支持的 0.2.x、更早的 0.3 预发布与 0.4.x。
 
-若确实要跨到不兼容的大版本，可在插件管理器中对该 `插件名@版本` 授予精确版本豁免；但那只是跳过检查，API 兼容性仍需自行确认。
+版本豁免只是跳过检查，不会让旧 API 自动适配；遇到新的 DSH 版本应修正声明并重新运行 Host/Client 兼容验证。
 
 ## 精确范围
 
@@ -105,15 +105,15 @@ UI 不回显保存的订阅地址或节点凭据，不记录到会话。`dsh_pro
 
 `npm test` / `node --test test/*.test.js`。Client 是原生动态模块，仅加载页面已有 React，使用 DSH settings slot、locale、主题变量，不需要另起 Web 服务。API 通过 DSH 已认证的 `/api` exact-fetch 路由，UI 与 agent 工具都调用同一 Host controller。
 
-测试分四层：
+测试分五层：
 
 - **配置装配**（`test/config.test.js`）：继承订阅文档后仍必须是一份内核接受、宿主可控的配置——覆盖键生效、危险键被整段剥离、provider 路径被改写进数据目录、`type: file` 的 provider 被丢弃、悬空分组被修复、`MATCH` 改指 `DSH`、没有可继承文档时退化为纯节点配置。
 - **Host 策略**（`test/policy.test.js`）：节点校验、DNS 清洗、TLS 选项保留、凭证与代理环境隔离、日志脱敏，以及订阅元信息（`subscription-userinfo` / `profile-update-interval`）的解析与正文优先于响应头。
 - **Host 控制器**（`test/controller.test.js`）：真实 dispatcher 的带认证 CONNECT、本地直连、安装校验、启动回滚、延迟并发上限、时区偏好持久化，以及订阅用量读写、代理运行中的校验后热重载与失败保留原节点、自动更新的到期判定与失败退避、订阅证书开关的作用范围（默认走校验 dispatcher，仅在开启且仅对订阅生效，重启后仍保持）、环境变量发布与撤回（地址不含密码、`NO_PROXY` 合并且可还原）、转发插件设置文件的合并写入与按需撤回（不可解析的文件不覆盖）。
 - **时间上下文**（`test/timezone.test.js`）：IANA 校验、实际 UTC 偏移换算、waterfall 决策字段保留，以及启用/关闭快照语义。
-- **Client 界面**（`test/client.test.js`）：用 jsdom + 页面同版本 React 18 真实渲染设置页并模拟点击，覆盖“点节点能选中并应用”“Esc/点外关闭”“延迟数值渲染”“时区保存与重置”“用量按人类可读单位渲染且间隔点击即生效”“服务商未提供用量/未提供总额度时不画成 0 或满格”“运行中仍可更新订阅”，以及一条静态约束——**任何控件的文字颜色都不允许使用背景 token**（这个撞色 bug 出现过两次）。
+- **Client 界面**（`test/client.test.js`）：用 jsdom + 与 DSH 0.3.0-rc.2 页面同代的 React 19 真实渲染设置页并模拟点击，覆盖“点节点能选中并应用”“Esc/点外关闭”“延迟数值渲染”“时区保存与重置”“用量按人类可读单位渲染且间隔点击即生效”“服务商未提供用量/未提供总额度时不画成 0 或满格”“运行中仍可更新订阅”，以及 `settings.section` / `dsh-mihomo` locale 注册契约和一条静态约束——**任何控件的文字颜色都不允许使用背景 token**（这个撞色 bug 出现过两次）。
 
-`devDependencies`（jsdom、react、react-dom）只用于跑测试，不随插件分发。界面在真实 DSH 页面里的最终观感仍需人工确认：本环境的内置浏览器缺少 Electron 运行时，无法截图。
+`devDependencies`（jsdom、react、react-dom）只用于跑测试，不随插件分发。修复版已在真实 **DSH 0.3.0-rc.2** Host 上用隔离 profile 验证 bundle 加载、exact-fetch 状态/配置接口，并由该实例下发的真实 rc2 客户端 bundle 在 jsdom + React 19 中渲染、点击验证设置分节；jsdom 不做像素布局，最终视觉外观仍应在浏览器中人工目视确认。
 
 需要真实用户订阅才能验收最终出口连接；测试专用节点或直连夹具不等于服务商节点可用。
 

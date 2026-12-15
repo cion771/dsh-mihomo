@@ -1,7 +1,6 @@
-// A DSH runtime validates every `@deepseek-ai/dsh*` peer at boot and silently skips a bundle
-// whose range the running version does not satisfy, so an exact prerelease pin turns an ordinary
-// DSH upgrade into a plugin that is simply absent — no error screen, no tool, no settings page.
-// v1.3.1 pinned `0.2.1-alpha.1` and stopped loading on 0.2.1-alpha.2 for exactly this reason.
+// DSH skips a bundle whose declared runtime range rejects the running version, so an outdated
+// declaration makes the whole plugin disappear without an error screen. Keep both the
+// authoritative engines.dsh range and the fallback peer range aligned with the supported line.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -15,22 +14,25 @@ test('the manifest declares the dsh packages it is built against', () => {
   assert.ok(dshPeers.length > 0, 'at least one @deepseek-ai/dsh* peer is required');
 });
 
-test('every dsh peer range accepts the 0.2.1 prerelease line and later 0.2.x patches', () => {
-  for (const [name, range] of dshPeers) {
-    for (const runtime of ['0.2.1-alpha.1', '0.2.1-alpha.2', '0.2.1', '0.2.5']) {
+test('runtime ranges accept the verified 0.3.0-rc.2 line and later 0.3 releases', () => {
+  const ranges = [['engines.dsh', manifest.engines?.dsh], ...dshPeers];
+  for (const [name, range] of ranges) {
+    assert.equal(typeof range, 'string', `${name} must declare a SemVer range`);
+    for (const runtime of ['0.3.0-rc.2', '0.3.0-rc.3', '0.3.0', '0.3.1']) {
       assert.equal(semver.satisfies(runtime, range, { includePrerelease: true }), true,
-        `${name} range ${range} must accept dsh ${runtime}, or DSH silently skips this bundle`);
+        `${name} range ${range} must accept dsh ${runtime}`);
+    }
+    for (const runtime of ['0.2.1-alpha.1', '0.2.5', '0.3.0-rc.1', '0.4.0', '1.0.0']) {
+      assert.equal(semver.satisfies(runtime, range, { includePrerelease: true }), false,
+        `${name} range ${range} must not claim untested or incompatible dsh ${runtime}`);
     }
   }
 });
 
-test('every dsh peer range still excludes other minor and major lines', () => {
-  for (const [name, range] of dshPeers) {
-    for (const runtime of ['0.1.0', '0.3.0', '1.0.0']) {
-      assert.equal(semver.satisfies(runtime, range, { includePrerelease: true }), false,
-        `${name} range ${range} must not claim compatibility with dsh ${runtime}`);
-    }
-  }
+// DSH 0.3 reads engines.dsh first and ignores DSH peers when it is present.
+test('engines.dsh is authoritative and the peer fallback agrees with it', () => {
+  assert.ok(manifest.engines?.dsh, 'engines.dsh must be declared');
+  for (const [name, range] of dshPeers) assert.equal(range, manifest.engines.dsh, `${name} must match engines.dsh`);
 });
 
 test('the manifest points dsh at the bundle patch and the client entry it ships', () => {

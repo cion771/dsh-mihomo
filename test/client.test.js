@@ -60,10 +60,12 @@ async function mount(overrides = {}) {
   const client = registered(() => React);
 
   let Component = null;
+  let registration = null;
+  const dictionaries = [];
   const localeSnapshot = { active: 'zh', locales: [], revision: 0 };
   client.apply({
-    locale: { register() {}, bind: () => key => key, subscribe: () => () => {}, getSnapshot: () => localeSnapshot },
-    slots: { inject: (_key, callback) => callback(), register: (_options, component) => { Component = component; } },
+    locale: { register(ns, locale, dict) { dictionaries.push({ ns, locale, dict }); }, bind: () => key => key, subscribe: () => () => {}, getSnapshot: () => localeSnapshot },
+    slots: { inject: (_key, callback) => callback(), register: (options, component) => { registration = { options, component }; Component = component; } },
     effect: () => () => {}, on: () => {},
   });
   assert.ok(Component, 'the plugin must register a settings section component');
@@ -71,7 +73,7 @@ async function mount(overrides = {}) {
   const root = createRoot(dom.window.document.getElementById('root'));
   await act(async () => { root.render(React.createElement(Component)); });
   return {
-    dom, root, requests,
+    dom, root, requests, registration, dictionaries,
     click(element) { return act(async () => { element.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })); }); },
     press(element, key) { return act(async () => { element.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key, bubbles: true })); }); },
     async close() { await act(async () => { root.unmount(); }); dom.window.close(); Object.assign(globalThis, saved); },
@@ -324,4 +326,16 @@ test('no control paints its text with a background token', () => {
   // Twice a control used --dsw-alias-bg-base as its foreground on a coloured fill and became
   // unreadable, so the pairing is now forbidden in source rather than judged by eye.
   assert.equal(/color:\s*var\(--dsw-alias-bg-[a-z0-9-]+\)/.test(clientSource), false, 'a foreground must never reuse a background token');
+});
+
+test('registers the settings section and both locale dictionaries through the DSH client services', async () => {
+  const app = await mount();
+  try {
+    assert.equal(app.registration.options.name, 'settings.section');
+    assert.equal(app.registration.options.id, 'dsh-mihomo');
+    assert.equal(app.registration.options.order, 65);
+    assert.equal(typeof app.registration.options.label, 'function', 'the section label follows the active DSH locale');
+    assert.deepEqual(app.dictionaries.map(entry => [entry.ns, entry.locale]), [['dsh-mihomo', 'zh'], ['dsh-mihomo', 'en']]);
+    assert.ok(app.dictionaries.every(entry => typeof entry.dict.title === 'string' && entry.dict.title.length > 0));
+  } finally { await app.close(); }
 });

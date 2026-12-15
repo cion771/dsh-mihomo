@@ -235,7 +235,8 @@ test('model time-zone preference validates, persists and can be disabled without
 test('subscription usage is read, derived, and kept as "not stated" instead of zero',async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'dsh-mihomo-usage-'));
   const body='proxies:\n  - {name: example, type: http, server: 127.0.0.1, port: 12345}\n';
-  let header='upload=1000000000; download=4000000000; total=10000000000; expire=1793000000';
+  // Far-future fixed timestamp so the active-plan assertions do not age with the calendar.
+  let header='upload=1000000000; download=4000000000; total=10000000000; expire=1893456000';
   const fetch=async()=>new Response(body,{headers:header?{'subscription-userinfo':header}:{}});
   const controller=await new MihomoController(dir,{fetch}).init();
   try{
@@ -245,7 +246,7 @@ test('subscription usage is read, derived, and kept as "not stated" instead of z
     assert.equal(status.usage.upload,1000000000);assert.equal(status.usage.download,4000000000);
     assert.equal(status.usage.used,5000000000);assert.equal(status.usage.total,10000000000);
     assert.equal(status.usage.remaining,5000000000);assert.equal(status.usage.percentUsed,50);
-    assert.equal(status.usage.expiresAt,new Date(1793000000*1000).toISOString());
+    assert.equal(status.usage.expiresAt,new Date(1893456000*1000).toISOString());
     assert.equal(status.usage.expired,false);assert.ok(status.usage.daysLeft>0);
     assert.equal(status.nodeCount,1,'reading usage must not disturb the imported nodes');
 
